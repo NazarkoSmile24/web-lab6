@@ -1,0 +1,301 @@
+openapi: 3.0.3
+info:
+  title: Сервіс скорочення посилань
+  version: 1.0.0
+  description: API лабораторної роботи № 6.
+  license:
+    name: ISC
+    url: https://opensource.org/license/isc-license-txt
+
+servers:
+  - url: /
+    description: Поточний сервер
+
+security: []
+
+tags:
+  - name: Links
+    description: Створення посилань, керування ними та переходи.
+  - name: Health
+    description: Перевірка доступності PostgreSQL.
+
+paths:
+  /api/links:
+    post:
+      tags: [Links]
+      summary: Створити коротке посилання
+      operationId: createLink
+      description: Якщо alias пропущено, сервер генерує унікальний код із 6 символів. Одну адресу можна скоротити кілька разів.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLink'
+      responses:
+        '201':
+          description: Посилання створено.
+          headers:
+            Location:
+              description: Шлях до створеного ресурсу.
+              required: true
+              schema:
+                type: string
+                example: /api/links/lnu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '409':
+          $ref: '#/components/responses/AliasTaken'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+    get:
+      tags: [Links]
+      summary: Отримати всі посилання
+      operationId: listLinks
+      responses:
+        '200':
+          description: Масив посилань. Якщо записів немає, масив порожній.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+  /api/links/{code}:
+    parameters:
+      - $ref: '#/components/parameters/CodePath'
+
+    get:
+      tags: [Links]
+      summary: Отримати одне посилання
+      operationId: getLink
+      responses:
+        '200':
+          description: Інформація про посилання.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+    patch:
+      tags: [Links]
+      summary: Змінити цільову адресу
+      operationId: updateLink
+      description: Код, дата створення й кількість переходів зберігаються.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLink'
+      responses:
+        '200':
+          description: Оновлене посилання.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+    delete:
+      tags: [Links]
+      summary: Видалити посилання
+      operationId: deleteLink
+      responses:
+        '204':
+          description: Посилання видалено. Тіло відповіді порожнє.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+  /s/{code}:
+    parameters:
+      - $ref: '#/components/parameters/CodePath'
+    get:
+      tags: [Links]
+      summary: Перейти за коротким посиланням
+      operationId: followLink
+      responses:
+        '302':
+          description: Лічильник збільшено на один. Браузер переходить на цільову адресу.
+          headers:
+            Location:
+              description: Поточна цільова адреса.
+              required: true
+              schema:
+                $ref: '#/components/schemas/TargetUrl'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
+
+  /health:
+    get:
+      tags: [Health]
+      summary: Перевірити зв’язок із PostgreSQL
+      operationId: getHealth
+      responses:
+        '200':
+          description: Сервер підключений до бази.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                properties:
+                  status: {type: string, enum: [ok]}
+                  database: {type: string, enum: [connected]}
+        '503':
+          description: Сервер працює, але база недоступна.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, database]
+                properties:
+                  status: {type: string, enum: [error]}
+                  database: {type: string, enum: [unavailable]}
+
+components:
+  parameters:
+    CodePath:
+      name: code
+      in: path
+      required: true
+      description: Код короткого посилання.
+      schema:
+        $ref: '#/components/schemas/Code'
+
+  headers:
+    NoStore:
+      description: Відповідь не кешується.
+      required: true
+      schema:
+        type: string
+        enum: [no-store]
+
+  schemas:
+    Code:
+      type: string
+      minLength: 1
+      maxLength: 32
+      pattern: '^[A-Za-z0-9_-]{1,32}$'
+      example: lnu
+
+    TargetUrl:
+      type: string
+      format: uri
+      pattern: '^https?://[^/?#\s]+'
+      description: Абсолютна HTTP- або HTTPS-адреса з іменем хоста.
+      example: https://lnu.edu.ua/
+
+    CreateLink:
+      type: object
+      additionalProperties: false
+      required: [originalUrl]
+      properties:
+        originalUrl:
+          $ref: '#/components/schemas/TargetUrl'
+        alias:
+          $ref: '#/components/schemas/Code'
+
+    UpdateLink:
+      type: object
+      additionalProperties: false
+      required: [originalUrl]
+      properties:
+        originalUrl:
+          $ref: '#/components/schemas/TargetUrl'
+
+    Link:
+      type: object
+      additionalProperties: false
+      required: [code, originalUrl, shortUrl, createdAt, clickCount]
+      properties:
+        code:
+          $ref: '#/components/schemas/Code'
+        originalUrl:
+          $ref: '#/components/schemas/TargetUrl'
+        shortUrl:
+          type: string
+          format: uri
+          example: http://localhost:8080/s/lnu
+        createdAt:
+          type: string
+          format: date-time
+          example: '2026-11-29T13:00:00Z'
+        clickCount:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 0
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Пояснення причини помилки.
+
+  responses:
+    InvalidInput:
+      description: Некоректний JSON, неприпустимі поля або значення.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Посилання з таким кодом не знайдено.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AliasTaken:
+      description: Запропонований alias уже зайнятий.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnsupportedMedia:
+      description: Для тіла запиту потрібен тип application/json.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    DatabaseUnavailable:
+      description: База даних недоступна.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
