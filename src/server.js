@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const YAML = require('yaml');
 const swaggerUi = require('swagger-ui-express');
+const createLinksRouter = require('./links');
 
 const app = express();
 const port = Number(process.env.PORT || 8080);
@@ -25,6 +26,8 @@ const specPath = path.join(__dirname, '..', 'openapi.yaml');
 const apiSpec = YAML.parse(fs.readFileSync(specPath, 'utf8'));
 
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiSpec));
+
+app.use('/api/links', createLinksRouter(db));
 
 app.get('/health', async (req, res) => {
   res.set('Cache-Control', 'no-store');

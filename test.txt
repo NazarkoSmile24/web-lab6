@@ -4,3 +4,13 @@
   "status": "ok",
   "database": "connected"
 }
+
+# POST /api/links з alias lnu: перший запит — 201, повторний — 409
+
+{
+  "code": "lnu",
+  "originalUrl": "https://lnu.edu.ua/",
+  "shortUrl": "http://localhost:8080/s/lnu",
+  "createdAt": "2026-11-29T14:06:55.698Z",
+  "clickCount": 0
+}
