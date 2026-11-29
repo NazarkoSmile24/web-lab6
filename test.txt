@@ -1,0 +1,6 @@
+# GET /health — 200 при доступній БД, 503 при зупиненій БД
+
+{
+  "status": "ok",
+  "database": "connected"
+}
