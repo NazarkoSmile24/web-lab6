@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY src/ ./src/
+COPY openapi.yaml ./openapi.yaml
 
 USER node
 EXPOSE 8080

@@ -3,6 +3,11 @@ require('dotenv').config();
 const express = require('express');
 const pgPromise = require('pg-promise');
 
+const fs = require('node:fs');
+const path = require('node:path');
+const YAML = require('yaml');
+const swaggerUi = require('swagger-ui-express');
+
 const app = express();
 const port = Number(process.env.PORT || 8080);
 
@@ -15,6 +20,11 @@ const db = pgp({
   password: process.env.POSTGRES_PASSWORD,
   connectionTimeoutMillis: 3000
 });
+
+const specPath = path.join(__dirname, '..', 'openapi.yaml');
+const apiSpec = YAML.parse(fs.readFileSync(specPath, 'utf8'));
+
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiSpec));
 
 app.get('/health', async (req, res) => {
   res.set('Cache-Control', 'no-store');
