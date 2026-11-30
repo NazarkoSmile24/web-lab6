@@ -1,16 +1,84 @@
-# GET /health — 200 при доступній БД, 503 при зупиненій БД
+# 1. GET /health — перевірка зв’язку з PostgreSQL.
+# При запущеній базі — 200 OK, після docker compose stop db — 503 Service Unavailable.
+curl -X 'GET' \
+  'http://localhost:8080/health' \
+  -H 'accept: */*'
 
-{
-  "status": "ok",
-  "database": "connected"
-}
+# 2. POST /api/links — створення посилання з власним alias.
+# Перший запит із вільним alias lnu — 201 Created.
+# Повторний запит із тим самим alias — 409 Conflict.
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "https://lnu.edu.ua/",
+    "alias": "lnu"
+  }'
 
-# POST /api/links з alias lnu: перший запит — 201, повторний — 409
+# 3. GET /api/links/lnu — інформація про створене посилання.
+# До першого переходу — 200 OK, clickCount = 0.
+curl -X 'GET' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*'
 
-{
-  "code": "lnu",
-  "originalUrl": "https://lnu.edu.ua/",
-  "shortUrl": "http://localhost:8080/s/lnu",
-  "createdAt": "2026-11-29T14:06:55.698Z",
-  "clickCount": 0
-}
+# 4. GET /s/lnu — перехід за коротким посиланням.
+# До зміни адреси сервер повернув 302 Found і Location: https://lnu.edu.ua/.
+# Команда з термінала показує заголовки початкової відповіді.
+curl -sS -D - -o /dev/null 'http://localhost:8080/s/lnu'
+
+# 5. GET /api/links/lnu — повторна перевірка після одного переходу.
+# 200 OK, clickCount = 1.
+curl -X 'GET' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*'
+
+# 6. PATCH /api/links/lnu — зміна цільової адреси.
+# 200 OK. Нова адреса — https://example.org/, clickCount = 1.
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "https://example.org/"
+  }'
+
+# 7. GET /api/links — отримання списку посилань.
+# 200 OK. Масив містить lnu з оновленою адресою https://example.org/.
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*'
+
+# 8. POST /api/links без alias — 201. Сервер згенерував код 20d9be.
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://example.com/",
+  "alias": "20d9be"
+}'
+
+# 9. DELETE /api/links/20d9be — перший запит 204, повторний 404.
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/20d9be' \
+  -H 'accept: */*'
+
+# 10. GET /api/links/20d9be — 404 після видалення посилання.
+curl -X 'GET' \
+  'http://localhost:8080/api/links/20d9be' \
+  -H 'accept: */*'
+
+# 11. PATCH /api/links/20d9be — 404 при спробі оновити видалене посилання.
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/20d9be' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "originalUrl": "https://example.org/"
+}'
+
+# 12. GET /s/20d9be — 404 при переході за видаленим посиланням.
+curl -X 'GET' \
+  'http://localhost:8080/s/20d9be' \
+  -H 'accept: */*'

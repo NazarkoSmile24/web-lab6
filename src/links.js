@@ -57,16 +57,88 @@ function createLinksRouter(db) {
 
     return res.status(201)
       .location(`/api/links/${row.code}`)
-      .json({
-        code: row.code,
-        originalUrl: row.original_url,
-        shortUrl: `${req.protocol}://${req.get('host')}/s/${row.code}`,
-        createdAt: row.created_at,
-        clickCount: Number(row.click_count)
-      });
+      .json(formatLink(req, row));
   });
 
   // express.json() передає помилку сюди, якщо клієнт надіслав пошкоджений JSON.
+  // Перетворює рядок PostgreSQL на об’єкт із полями зі специфікації.
+  function formatLink(req, row) {
+    return {
+      code: row.code,
+      originalUrl: row.original_url,
+      shortUrl: `${req.protocol}://${req.get('host')}/s/${row.code}`,
+      createdAt: row.created_at,
+      clickCount: Number(row.click_count)
+    };
+  }
+
+  // GET /api/links — список усіх посилань.
+  router.get('/', async (req, res) => {
+    const rows = await db.any(`
+      SELECT code, original_url, created_at, click_count
+      FROM links
+      ORDER BY created_at DESC, code
+    `);
+
+    res.json(rows.map(row => formatLink(req, row)));
+  });
+
+  // GET /api/links/:code — інформація про одне посилання.
+  router.get('/:code', async (req, res) => {
+    const row = await db.oneOrNone(
+      'SELECT * FROM links WHERE code = $1',
+      [req.params.code]
+    );
+
+    if (!row) {
+      return res.status(404).json({ error: 'Посилання не знайдено' });
+    }
+
+    res.json(formatLink(req, row));
+  });
+
+  // PATCH /api/links/:code — зміна цільової адреси.
+  router.patch('/:code', express.json(), async (req, res) => {
+    if (!req.is('application/json')) {
+      return res.status(415).json({ error: 'Потрібен Content-Type: application/json' });
+    }
+
+    const body = req.body;
+    if (!body || Object.keys(body).length !== 1 || !isValidUrl(body.originalUrl)) {
+      return res.status(400).json({
+        error: 'Передай лише поле originalUrl із повною HTTP- або HTTPS-адресою'
+      });
+    }
+
+    const row = await db.oneOrNone(
+      `UPDATE links
+       SET original_url = $1
+       WHERE code = $2
+       RETURNING code, original_url, created_at, click_count`,
+      [body.originalUrl, req.params.code]
+    );
+
+    if (!row) {
+      return res.status(404).json({ error: 'Посилання не знайдено' });
+    }
+
+    res.json(formatLink(req, row));
+  });
+
+  // DELETE /api/links/:code — видалення посилання.
+  router.delete('/:code', async (req, res) => {
+    const result = await db.result(
+      'DELETE FROM links WHERE code = $1',
+      [req.params.code]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Посилання не знайдено' });
+    }
+
+    res.status(204).end();
+  });
+
   router.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Некоректний JSON' });

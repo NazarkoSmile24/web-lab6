@@ -29,6 +29,28 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiSpec));
 
 app.use('/api/links', createLinksRouter(db));
 
+app.get('/s/:code', async (req, res) => {
+  try {
+    const row = await db.oneOrNone(
+      `UPDATE links
+       SET click_count = click_count + 1
+       WHERE code = $1
+       RETURNING original_url`,
+      [req.params.code]
+    );
+
+    if (!row) {
+      return res.status(404).json({ error: 'Посилання не знайдено' });
+    }
+
+    res.set('Cache-Control', 'no-store');
+    res.redirect(302, row.original_url);
+  } catch (error) {
+    console.error('Помилка переходу за посиланням:', error.message);
+    res.status(503).json({ error: 'База даних недоступна' });
+  }
+});
+
 app.get('/health', async (req, res) => {
   res.set('Cache-Control', 'no-store');
 
