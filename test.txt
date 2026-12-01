@@ -16,19 +16,19 @@ curl -X 'POST' \
     "alias": "lnu"
   }'
 
-# 3. GET /api/links/lnu — інформація про створене посилання.
+# 3. GET /api/links/lnu — отримання інформації про створене посилання.
 # До першого переходу — 200 OK, clickCount = 0.
 curl -X 'GET' \
   'http://localhost:8080/api/links/lnu' \
   -H 'accept: */*'
 
 # 4. GET /s/lnu — перехід за коротким посиланням.
-# До зміни адреси сервер повернув 302 Found і Location: https://lnu.edu.ua/.
-# Команда з термінала показує заголовки початкової відповіді.
+# До зміни адреси сервер повернув 302 Found і заголовок Location: https://lnu.edu.ua/
+# Команда показує заголовки відповіді без переходу на цільовий сайт.
 curl -sS -D - -o /dev/null 'http://localhost:8080/s/lnu'
 
-# 5. GET /api/links/lnu — повторна перевірка після одного переходу.
-# 200 OK, clickCount = 1.
+# 5. GET /api/links/lnu — перевірка лічильника після одного переходу.
+# 200 OK, clickCount збільшився з 0 до 1.
 curl -X 'GET' \
   'http://localhost:8080/api/links/lnu' \
   -H 'accept: */*'
@@ -44,41 +44,145 @@ curl -X 'PATCH' \
   }'
 
 # 7. GET /api/links — отримання списку посилань.
-# 200 OK. Масив містить lnu з оновленою адресою https://example.org/.
+# 200 OK. Масив містить запис lnu з оновленою адресою https://example.org/
 curl -X 'GET' \
   'http://localhost:8080/api/links' \
   -H 'accept: */*'
 
-# 8. POST /api/links без alias — 201. Сервер згенерував код 20d9be.
+# 8. POST /api/links без alias — автоматична генерація коду.
+# 201 Created. Під час перевірки сервер повернув код 20d9be.
 curl -X 'POST' \
   'http://localhost:8080/api/links' \
   -H 'accept: */*' \
   -H 'Content-Type: application/json' \
   -d '{
-  "originalUrl": "https://example.com/",
-  "alias": "20d9be"
-}'
+    "originalUrl": "https://example.com/"
+  }'
 
-# 9. DELETE /api/links/20d9be — перший запит 204, повторний 404.
+# 9. DELETE /api/links/20d9be — видалення посилання.
+# Перший запит — 204 No Content. Повторний запит — 404 Not Found.
 curl -X 'DELETE' \
   'http://localhost:8080/api/links/20d9be' \
   -H 'accept: */*'
 
-# 10. GET /api/links/20d9be — 404 після видалення посилання.
+# 10. GET /api/links/20d9be — отримання даних видаленого посилання.
+# 404 Not Found. Посилання не знайдено.
 curl -X 'GET' \
   'http://localhost:8080/api/links/20d9be' \
   -H 'accept: */*'
 
-# 11. PATCH /api/links/20d9be — 404 при спробі оновити видалене посилання.
+# 11. PATCH /api/links/20d9be — оновлення видаленого посилання.
+# 404 Not Found. Посилання не знайдено.
 curl -X 'PATCH' \
   'http://localhost:8080/api/links/20d9be' \
   -H 'accept: */*' \
   -H 'Content-Type: application/json' \
   -d '{
-  "originalUrl": "https://example.org/"
-}'
+    "originalUrl": "https://example.org/"
+  }'
 
-# 12. GET /s/20d9be — 404 при переході за видаленим посиланням.
+# 12. GET /s/20d9be — перехід за видаленим коротким посиланням.
+# 404 Not Found. Посилання не знайдено.
 curl -X 'GET' \
   'http://localhost:8080/s/20d9be' \
+  -H 'accept: */*'
+
+# 13. POST /api/links — створення посилання з неповною адресою.
+# 400 Bad Request.
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "lnu.edu.ua"
+  }'
+
+# 14. PATCH /api/links/lnu — спроба змінити цільову адресу на неповну.
+# 400 Bad Request.
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "lnu.edu.ua"
+  }'
+
+# 15. POST /api/links — створення посилання з Content-Type: text/plain.
+# 415 Unsupported Media Type. Сервер вимагає application/json.
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: text/plain' \
+  -d '{
+    "originalUrl": "https://example.org/"
+  }'
+
+# 16. PATCH /api/links/lnu — оновлення посилання з Content-Type: text/plain.
+# 415 Unsupported Media Type. Сервер вимагає application/json.
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*' \
+  -H 'Content-Type: text/plain' \
+  -d '{
+    "originalUrl": "https://example.org/"
+  }'
+
+# Підготовка до пунктів 17–22. У терміналі зупинено лише PostgreSQL:
+# docker compose stop db
+# У цьому стані можна повторити GET /health із пункту 1 для перевірки 503.
+
+# 17. GET /api/links — отримання списку при зупиненій базі.
+# 503 Service Unavailable. Сервер не може прочитати список посилань.
+curl -X 'GET' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*'
+
+# 18. GET /api/links/lnu — отримання одного посилання при зупиненій базі.
+# 503 Service Unavailable. Сервер не може отримати дані посилання lnu.
+curl -X 'GET' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*'
+
+# 19. GET /s/lnu — перехід за коротким посиланням при зупиненій базі.
+# 503 Service Unavailable. Сервер не може отримати цільову адресу й облікувати перехід.
+curl -X 'GET' \
+  'http://localhost:8080/s/lnu' \
+  -H 'accept: */*'
+
+# 20. POST /api/links — створення посилання при зупиненій базі.
+# 503 Service Unavailable. Сервер не може зберегти нове посилання.
+curl -X 'POST' \
+  'http://localhost:8080/api/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "https://example.com/"
+  }'
+
+# 21. PATCH /api/links/lnu — оновлення посилання при зупиненій базі.
+# 503 Service Unavailable. Сервер не може оновити цільову адресу.
+curl -X 'PATCH' \
+  'http://localhost:8080/api/links/lnu' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "originalUrl": "https://example.org/"
+  }'
+
+# 22. DELETE /api/links/20d9be — видалення при зупиненій базі.
+# 503 Service Unavailable. Сервер не може звернутися до бази для видалення запису.
+curl -X 'DELETE' \
+  'http://localhost:8080/api/links/20d9be' \
+  -H 'accept: */*'
+
+# Перед пунктом 23 запущено PostgreSQL:
+# docker compose up -d --wait db
+
+# 23. GET /s/lnu — перевірка перенаправлення після зміни цільової адреси.
+# У DevTools → Network → Headers для запиту /s/lnu зафіксовано:
+# Status Code: 302 Found
+# Location: https://example.org/
+# Cache-Control: no-store
+curl -X 'GET' \
+  'http://localhost:8080/s/lnu' \
   -H 'accept: */*'
